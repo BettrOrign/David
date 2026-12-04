@@ -9,7 +9,9 @@ interface ChatCompletionResponse {
     }[];
 }
 
-async function chatWithLlama(messages: ChatMessage[]): Promise<string> {
+const hystory: ChatMessage[] = [];
+
+async function fetchToLlama(messages: ChatMessage[]): Promise<string> {
     const response = await fetch("http://127.0.0.1:9931/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -30,4 +32,14 @@ async function chatWithLlama(messages: ChatMessage[]): Promise<string> {
     return data.choices[0]?.message?.content ?? "";
 }
 
-chatWithLlama([{ role: "user", content: "Hello from TypeScript!" }]).then(console.log);
+async function sendMessage(message: string): Promise<string> {
+    hystory.push({ role: "user", content: message});
+    const respone = await fetchToLlama(hystory);
+    hystory.push({ role: "assistant", content: respone});
+    return respone;
+}
+
+console.log(await sendMessage("Hello, my name is Alex"));
+console.log(hystory);
+console.log(await sendMessage("What is my name?"));
+console.log(hystory);
