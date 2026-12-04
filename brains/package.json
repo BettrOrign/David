@@ -11,8 +11,5 @@
   },
   "peerDependencies": {
     "typescript": "^7"
-  },
-  "dependencies": {
-    "llama.cpp-ts": "^2.0.2"
   }
 }
