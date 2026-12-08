@@ -1,28 +1,52 @@
 
 const freenewsapi = process.env.FREE_NEWS_API;
 
-async function getNews() {
-  try {
-    const response = await fetch(
-      'https://api.freenewsapi.io/v1/news?language=en&country=US&topic=technology&order_by=recent&offset=0',
-      {
-        headers: {
-          'x-api-key': freenewsapi,
-        },
-      }
-    );
+async function freeNewsApi(topic: string): Promise<any> {
+	const apiKey = process.env.FREENEWSAPI_KEY ?? "";
 
-    // Проверяем, успешен ли HTTP-статус (например, 200 OK)
-    if (!response.ok) {
-      throw new Error(`Ошибка HTTP: ${response.status}`);
-    }
+	try {
+		const response = await fetch(
+			`https://api.freenewsapi.io/v1/news?language=en&country=US&topic=${encodeURIComponent(topic)}&order_by=recent&offset=0`,
+			{
+				headers: {
+					"x-api-key": apiKey,
+				},
+			}
+		);
 
-    // Преобразуем тело ответа в JSON
-    const data = await response.json();
-    console.log(data);
-  } catch (error) {
-    console.error('Не удалось загрузить новости:', error);
-  }
+		if (!response.ok) {
+			throw new Error(`HTTP Error: ${response.status}`);
+		}
+
+		return await response.json();
+	} catch (error) {
+		console.error("Failed to fetch news:", error);
+		throw error; // Or return null if you want the caller to handle empty results
+	}
 }
 
-getNews();
+async function worldNewsApi(): Promise<any> {
+	const apiKey = process.env.WORLDNEWSAPI_KEY ?? "";
+
+	try {
+		const response = await fetch(
+			`https://api.worldnewsapi.com/search-news?text=DreamWorks&language=en&text-match-indexes=title`,
+			{
+				headers: {
+					"x-api-key": apiKey,
+				},
+			}
+		);
+
+		if (!response.ok) {
+			throw new Error(`HTTP Error: ${response.status}`);
+		}
+
+		return await response.json();
+	} catch (error) {
+		console.error("Failed to fetch news:", error);
+		throw error; // Or return null if you want the caller to handle empty results
+	}
+}
+
+console.log(await worldNewsApi());
