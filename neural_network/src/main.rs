@@ -2,7 +2,7 @@ use rand::{RngExt};
 use std::error::Error;
 use parquet::file::reader::{FileReader, SerializedFileReader};
 use parquet::record::Field;
-use std::fs::{self, File};
+use std::fs::File;
 use std::path::Path;
 
 struct NeuralNetwork {
@@ -30,12 +30,10 @@ impl NeuralNetwork {
             out_b: vec![0.0; out],
         };
 
-        for _ in 0..4 {
-            Self::fill_array(&mut net.in_hid_w, -1.0, 1.0);
-            Self::fill_array(&mut net.hid_out_w, -1.0, 1.0);
-            Self::fill_array(&mut net.hid_b, -1.0, 1.0);
-            Self::fill_array(&mut net.out_b, -1.0, 1.0);
-        }
+        Self::fill_array(&mut net.in_hid_w, -0.5, 0.5);
+        Self::fill_array(&mut net.hid_out_w, -0.5, 0.5);
+        Self::fill_array(&mut net.hid_b, -0.5, 0.5);
+        Self::fill_array(&mut net.out_b, -0.5, 0.5);
 
         net
     }
@@ -46,7 +44,7 @@ impl NeuralNetwork {
             *value = rng.random_range(min..max);
         }
     }
-    fn feed_forward(&self, input: &Vec<f32>) -> Vec<f32> {
+    fn feed_forward(&self, input: &[f32]) -> Vec<f32> {
         let mut hidden = vec![0.0; self.hidden];
         for h in 0..self.hidden{
             let mut sum = self.hid_b[h];
@@ -65,6 +63,34 @@ impl NeuralNetwork {
             output[o] = sum;
         };
         output
+    }
+}
+
+// Принимает "сырой" выход feed_forward (логиты),
+// превращает его в проценты и показывает выбранную цифру.
+fn show_prediction(output: &[f32]) {
+    // --- softmax: логиты -> вероятности (сумма = 1) ---
+    let max = output.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    let exps: Vec<f32> = output.iter().map(|z| (z - max).exp()).collect();
+    let total: f32 = exps.iter().sum();
+    let probs: Vec<f32> = exps.iter().map(|e| e / total).collect();
+
+    // --- argmax: какая цифра набрала больше всего процентов ---
+    let mut chosen = 0usize;
+    let mut best = f32::NEG_INFINITY;
+    for (digit, &p) in probs.iter().enumerate() {
+        if p > best {
+            best = p;
+            chosen = digit;
+        }
+    }
+
+    // --- печать ---
+    println!("Выбрана цифра: {}", chosen);
+    for (digit, &p) in probs.iter().enumerate() {
+        let bar = "█".repeat((p * 50.0) as usize);
+        let marker = if digit == chosen { "  <-- выбрана" } else { "" };
+        println!("  {}: {:>6.2}%  {}{}", digit, p * 100.0, bar, marker);
     }
 }
 
@@ -131,7 +157,7 @@ fn read_parquet_file<P: AsRef<Path>>(path: P) -> Result<Vec<Vec<f32>>, Box<dyn s
             }
 
         }
-        
+
         if let (Some(lbl), Some(px)) = (label, pixels) {
         let mut data = Vec::with_capacity(1 + px.len());
         data.push(lbl);      // Нулевой элемент: правильный ответ
@@ -144,9 +170,14 @@ fn read_parquet_file<P: AsRef<Path>>(path: P) -> Result<Vec<Vec<f32>>, Box<dyn s
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let input = vec![0.0f32; 784];
     let net = NeuralNetwork::new(784, 64, 10);
-    println!("{:?}", net.feed_forward(&input));
-    read_parquet_file("./train-00000-of-00001.parquet")?;
+    let data = read_parquet_file("./train-00000-of-00001.parquet")?;
+
+    let label = data[0][0];
+    let pixels = &data[0][1..];
+
+    println!("Правильный ответ: {}", label);
+    let output = net.feed_forward(pixels);
+    show_prediction(&output);
     Ok(())
 }
