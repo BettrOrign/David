@@ -1,5 +1,9 @@
 use rand::{RngExt};
 use std::error::Error;
+use parquet::file::reader::{FileReader, SerializedFileReader};
+use parquet::record::Field;
+use std::fs::{self, File};
+use std::path::Path;
 
 struct NeuralNetwork {
     // weights between layers
@@ -64,9 +68,85 @@ impl NeuralNetwork {
     }
 }
 
+fn read_parquet_file<P: AsRef<Path>>(path: P) -> Result<Vec<Vec<f32>>, Box<dyn std::error::Error>> {
+    let file = File::open(path)?;
+    let reader = SerializedFileReader::new(file)?;
+
+    // ----------------------------------------------------------------------------------------
+    // fs::create_dir_all("extracted_images")?;
+    // for (row_idx, row_result) in reader.get_row_iter(None)?.enumerate() {
+    //     let row = row_result?;
+
+    //     for (col_name, field) in row.get_column_iter() {
+    //         match field {
+    //             Field::Bytes(bytes) => {
+    //                 let out_path = format!("extracted_images/img_{}_{}.png", row_idx, col_name);
+    //                 fs::write(&out_path, bytes.data())?;
+    //             }
+    //             Field::Group(sub_row) => {
+    //                 for (sub_name, sub_field) in sub_row.get_column_iter() {
+    //                     if sub_name == "bytes" {
+    //                         if let Field::Bytes(bytes) = sub_field {
+    //                             let out_path = format!("extracted_images/img_{}.png", row_idx);
+    //                             fs::write(&out_path, bytes.data())?;
+    //                         }
+    //                     }
+    //                 }
+    //             }
+    //             _ => {}
+    //         }
+    //     }
+    // }
+    // ----------------------------------------------------------------------------------------
+
+    let mut datas: Vec<Vec<f32>> = Vec::new();
+    for row_result in reader.get_row_iter(None)? {
+        let row = row_result?;
+
+        let mut label: Option<f32> = None;
+        let mut pixels: Option<Vec<f32>> = None;
+
+        for (col_name, field) in row.get_column_iter() {
+            match (col_name.as_str(), field) {
+                ("label", Field::Long(val)) => label = Some(*val as f32),
+                ("label", Field::Int(val)) => label = Some(*val as f32),
+                ("image", Field::Group(sub_row)) => {
+                    for (sub_name, sub_field) in sub_row.get_column_iter() {
+                        if sub_name == "bytes" {
+                            if let Field::Bytes(bytes) = sub_field {
+                                let img = image::load_from_memory(bytes.data())?;
+                                // to_luma8() для чёрно-белых (1 канал) или to_rgb8() для цветных
+                                let norm_pixels: Vec<f32> = img
+                                    .to_luma8()
+                                    .into_raw()
+                                    .into_iter()
+                                    .map(|p| p as f32 / 255.0)
+                                    .collect();
+                                pixels = Some(norm_pixels);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+
+        }
+        
+        if let (Some(lbl), Some(px)) = (label, pixels) {
+        let mut data = Vec::with_capacity(1 + px.len());
+        data.push(lbl);      // Нулевой элемент: правильный ответ
+        data.extend(px);     // Остальные элементы: пиксели картинки
+        datas.push(data);
+        }
+    }
+
+    Ok(datas)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let input = vec![0.0f32; 784];
     let net = NeuralNetwork::new(784, 64, 10);
     println!("{:?}", net.feed_forward(&input));
+    read_parquet_file("./train-00000-of-00001.parquet")?;
     Ok(())
 }
